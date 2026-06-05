@@ -1,0 +1,157 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  PHARMACIST
+  ADMIN
+}
+
+enum RiskLevel {
+  GENUINE
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ScanType {
+  QR
+  BARCODE
+  MANUAL
+  PACKAGE_ANALYSIS
+}
+
+enum ReportStatus {
+  PENDING
+  INVESTIGATING
+  RESOLVED
+}
+
+enum NotificationType {
+  ALERT
+  INFO
+  SUCCESS
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  name          String
+  role          Role           @default(PATIENT)
+  specialty     String?        // For pharmacists
+  registryId    String?        // Professional license ID for pharmacists
+  avatarUrl     String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  verifications Verification[]
+  reports       Report[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+}
+
+model Manufacturer {
+  id            String     @id @default(uuid())
+  name          String     @unique
+  country       String
+  licenseNumber String     @unique
+  rating        Float      @default(5.0)
+  contactEmail  String
+  isVerified    Boolean    @default(true)
+  medicines     Medicine[]
+  createdAt     DateTime   @default(now())
+}
+
+model Medicine {
+  id             String         @id @default(uuid())
+  name           String
+  genericName    String?
+  manufacturerId String
+  manufacturer   Manufacturer   @relation(fields: [manufacturerId], references: [id])
+  description    String
+  batchPattern   String         // Regex pattern or identifier format for batch checks
+  qrTemplate     String         // Structure for verified QR code values
+  isDiscontinued Boolean        @default(false)
+  verifications  Verification[]
+  createdAt      DateTime       @default(now())
+}
+
+model Verification {
+  id                 String    @id @default(uuid())
+  userId             String?
+  user               User?     @relation(fields: [userId], references: [id])
+  medicineId         String?
+  medicine           Medicine? @relation(fields: [medicineId], references: [id])
+  medicineName       String
+  manufacturerName   String
+  batchNumber        String
+  expiryDate         String
+  scanType           ScanType  @default(QR)
+  scannedAt          DateTime  @default(now())
+  authenticityScore  Int       @default(100)
+  riskLevel          RiskLevel @default(GENUINE)
+  
+  // OCR and Extraction details
+  extractedName      String?
+  extractedBatch     String?
+  extractedExpiry    String?
+  extractedMfr       String?
+  
+  // Package inspection indicators
+  packagingQuality   String?   // 'excellent', 'good', 'poor', 'questionable'
+  printingErrors     String[]  // Array of errors caught by vision system
+  logoConsistency    String?   // 'perfect', 'suspicious'
+  tamperIndicators   String[]
+  sealIntegrity      String?
+  recommendations    String[]
+  issuesFound        String[]
+}
+
+model Report {
+  id               String       @id @default(uuid())
+  userId           String
+  user             User         @relation(fields: [userId], references: [id])
+  userEmail        String
+  userName         String
+  medicineName     String
+  manufacturer     String
+  batchNumber      String
+  pharmacyName     String
+  pharmacyAddress  String
+  images           String[]     // Media URLs or storage keys
+  comments         String
+  status           ReportStatus @default(PENDING)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String           // Can map to target User ID or 'all'
+  user      User?            @relation(fields: [userId], references: [id])
+  title     String
+  message   String
+  type      NotificationType @default(INFO)
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  userEmail String?
+  action    String
+  timestamp DateTime @default(now())
+  details   String
+}
